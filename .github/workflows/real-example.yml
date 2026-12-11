@@ -22,12 +22,10 @@ jobs:
           git rev-parse HEAD > outputs/COMMIT.txt
           python -m pip freeze > outputs/ENVIRONMENT.txt
           usbf doctor > outputs/DOCTOR.json
-      - run: usbf fetch --full-inputs --data-dir data
-      - run: usbf fetch --offline --full-inputs --data-dir data
+      - run: usbf fetch --data-dir data
+      - run: usbf fetch --offline --data-dir data
       - run: usbf example --data-dir data --output outputs/real --device cpu
       - run: usbf regression --data-dir data --product outputs/real/USBF.parquet --output outputs/regression.json
-      - run: usbf evaluate --data-dir data --output outputs/paper
-      - run: usbf register --data-dir data --output outputs/registration.json
       - run: usbf example --data-dir data --output outputs/missing-height --device cpu --simulate-missing-height
       - run: python scripts/run_notebook.py notebooks/USBF_local_example.ipynb --output outputs/executed.ipynb
       - run: cp data/DOWNLOAD.json outputs/DOWNLOAD.json
