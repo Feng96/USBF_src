@@ -1,5 +1,7 @@
 # Asset attribution and terms
 
+This page covers the v0.1.0 example and historical evaluation input archives. The [revised validation guide](../revision/README.md) identifies the components distributed with v0.2.0.
+
 Software, trained parameters, source polygons, reference labels and imagery are separate materials. Original USBF software is licensed under MIT (see `LICENSE`). The two frozen B0/B1 checkpoints are licensed under CC BY 4.0 (see `licenses/MODEL_WEIGHTS.txt` and `licenses/CC-BY-4.0.txt`). Neither license changes the terms of third-party input data. Vendored geometric packages retain their original MIT notices under `licenses/`.
 
 | Material | Attribution and upstream terms |
