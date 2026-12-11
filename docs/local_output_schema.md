@@ -5,7 +5,7 @@ The example returns one GeoParquet row per input building. Both geometry columns
 | Field | Meaning |
 |---|---|
 | `key`, `source`, `id` | Input identifier and inherited GBA contributor information |
-| `gba_geometry` | Original GBA polygon |
+| `original_geometry`, `gba_geometry` | Original GBA polygon; both columns contain the same geometry |
 | `geometry` | Final footprint |
 | `modification_type` | Addition, removal, addition and removal, courtyard opening, or unchanged |
 | `added_area_m2`, `removed_area_m2` | Areas of the differences between the original and final polygons |

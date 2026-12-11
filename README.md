@@ -33,9 +33,12 @@ Open `outputs/example/USBF.parquet` to compare the three generated footprints wi
 
 ## Reproduce the revised evaluation
 
-Use the [validation instructions and environment](revision/README.md) and run the following command from the checkout:
+Use a separate Python 3.11 environment for the validation. From the root of the versioned checkout:
 
 ```bash
+python3.11 -m venv .venv-validation
+source .venv-validation/bin/activate
+python -m pip install -r revision/requirements.txt
 python revision/run.py --work-dir outputs/revision --workers 4
 ```
 
