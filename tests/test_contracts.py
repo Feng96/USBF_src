@@ -174,3 +174,10 @@ def test_metrics_use_the_active_geometry_column():
     result=score_geometries(source,{'before':old,'after':product},reference,pairs)
     assert result.loc['k','raw_reference_before_iou']==1.
     assert result.loc['k','raw_reference_after_iou']<.1
+
+
+def test_archived_results_are_explicitly_requested(tmp_path):
+    from usbf.evaluation.replay import replay
+    with pytest.raises(ValueError, match='archived'):
+        replay(tmp_path, tmp_path/'output')
+    assert not (tmp_path/'output').exists()

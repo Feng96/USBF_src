@@ -24,8 +24,9 @@ def main(argv=None):
         c.add_argument('--dataset',choices=('example','full'),default='example')
     e=sub.add_parser('evaluate', help='Score a generated product or replay archived v0.1.3 results')
     e.add_argument('--data-dir',type=Path,required=True);e.add_argument('--output',type=Path,required=True)
-    group=e.add_mutually_exclusive_group()
+    group=e.add_mutually_exclusive_group(required=True)
     group.add_argument('--example-product',type=Path);group.add_argument('--generated-product',type=Path)
+    group.add_argument('--archived-v013',action='store_true',help='Explicitly reproduce the historical v0.1.3 validation')
     r=sub.add_parser('register');r.add_argument('--data-dir',type=Path,required=True);r.add_argument('--output',type=Path,required=True)
     b=sub.add_parser('regression', help='Compare generated sample polygons with the historical v0.1.3 sample');b.add_argument('--data-dir',type=Path,required=True);b.add_argument('--product',type=Path,required=True);b.add_argument('--output',type=Path,required=True)
     b=sub.add_parser('preview');b.add_argument('--data-dir',type=Path,required=True);b.add_argument('--product',type=Path,required=True);b.add_argument('--output',type=Path,required=True)
@@ -53,7 +54,7 @@ def main(argv=None):
             save(args.output/'END_TO_END.json',result)
     elif args.command=='evaluate':
         from .evaluation.replay import replay
-        result=replay(args.data_dir,args.output,args.example_product,args.generated_product)
+        result=replay(args.data_dir,args.output,args.example_product,args.generated_product,archived_v013=args.archived_v013)
     elif args.command=='prepare':
         from .data.sensors import prepare
         result=prepare(args.rgb,args.output,args.dsm,args.dtm)

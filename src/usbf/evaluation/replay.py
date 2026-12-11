@@ -85,10 +85,10 @@ def score_generated_product(folder, output, path, example):
     save(output/'GEOMETRY_REPLAY.json', result)
     return result
 
-def replay(data_dir,output,example_product=None,generated_product=None):
+def replay(data_dir,output,example_product=None,generated_product=None,*,archived_v013=False):
+    if sum(map(bool, (example_product, generated_product, archived_v013))) != 1:
+        raise ValueError('Choose a generated product or explicitly request the archived v0.1.3 replay')
     start=time.time();data_dir=Path(data_dir);output=Path(output);output.mkdir(parents=True,exist_ok=True)
-    if example_product and generated_product:
-        raise ValueError('Select one product to evaluate')
     if example_product or generated_product:
         folder = data_dir/('example' if example_product else 'primary')
         return score_generated_product(folder, output, example_product or generated_product, bool(example_product))
