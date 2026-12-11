@@ -1,4 +1,5 @@
 .venv/
+.venv-validation/
 /data/
 outputs/
 *.egg-info/
