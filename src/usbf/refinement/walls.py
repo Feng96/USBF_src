@@ -9,7 +9,6 @@ RULES = dict(oblique_min_length_m=8., oblique_min_angle_deg=10.,
     oblique_RGB_coherence_min=.75, oblique_RGB_aligned_fraction_min=.65,
     wall_sample_spacing_m=.6, wall_line_penalty=4., shallow_offset_pixels=1.5,
     GBA_retention='explicit contrary evidence or geometry/context failure, not a positive gain margin',
-    primitive_policy='adopt all previously qualified circle/ellipse and strict hollow proposals',
     independent_GT=False, production_edits=False)
 
 def dense(g, spacing=.4):
@@ -228,9 +227,3 @@ def regularize(seed,raw,alternatives,axis,gs,w=None,t=None):
         return seed,dict(fallback=True,oblique_evidence=evidence,attempts=attempts,reason='no_safe_wall_fit')
     _,q,info=max(options,key=lambda x:x[0])
     return q,dict(fallback=False,oblique_evidence=evidence,attempts=attempts,**info)
-
-def special_shapes(base,circle,holes):
-    """No generic score or GBA similarity veto of already qualified primitives."""
-    q=circle if circle is not None else base
-    for hole in holes:q=q.difference(hole)
-    return q,dict(shape_changed=circle is not None,hollow_cut=bool(holes))

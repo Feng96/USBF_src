@@ -24,7 +24,7 @@ def plot(data_dir,product,output):
         gpd.GeoSeries([a],crs=s['crs']).boundary.plot(ax=ax,color='#ffcc33',linewidth=2,label='GBA')
         gpd.GeoSeries([b],crs=s['crs']).boundary.plot(ax=ax,color='#33ddff',linewidth=1.3,label='USBF')
         l,u,r,bounds_top=a.union(b).buffer(8).bounds;ax.set_xlim(l,r);ax.set_ylim(u,bounds_top)
-        ax.set_title(row['role']+'\n'+key,fontsize=8);ax.set_aspect('equal');ax.tick_params(labelsize=6)
+        ax.set_title(frame.loc[key, 'modification_type']+'\n'+key,fontsize=8);ax.set_aspect('equal');ax.tick_params(labelsize=6)
     fig.legend(handles=[plt.Line2D([0],[0],color='#ffcc33',label='Original GBA'),plt.Line2D([0],[0],color='#33ddff',label='Generated USBF')],loc='lower center',ncol=2)
     fig.tight_layout(rect=[0,.09,1,1]);output=Path(output);output.parent.mkdir(parents=True,exist_ok=True)
     fig.savefig(output,dpi=250,bbox_inches='tight');plt.close(fig)

@@ -64,7 +64,7 @@ def boundary_evidence(q,w,roi):
     return dict(probability=float(np.nanmean(pe)) if pe else -1.,rgb=float(np.nanmean(re)) if re else -1.,samples=len(pe),
                 RGB_texture_without_probability_edge_fraction=float(((np.asarray(pe)<.35)&(np.asarray(re)>.35)).mean()) if pe else 0.)
 
-def refine(g,baseline,raw,alternatives,neighbors,w,t,measurements,protected_shape=False):
+def refine(g,baseline,raw,alternatives,neighbors,w,t,measurements):
     """Default is baseline exactly; rejected local proposals never reset to GBA."""
     final=baseline;events=[];diagnostics=[];gs=max(w['gx'],w['gy'])
     # Preserve and union accepted void geometry independently of outer walls.
@@ -77,7 +77,6 @@ def refine(g,baseline,raw,alternatives,neighbors,w,t,measurements,protected_shap
             if final.intersection(hole).area>.01:
                 final=trial;events.append(dict(type='structural_hollow',area_m2=hole.area,metrics=m['metrics']))
             accepted_holes=accepted_holes.union(hole)
-    if protected_shape:return final,dict(events=events,wing_attempts=[],protected_shape=True)
     shell=Polygon(raw.exterior)
     # The large local added footprint includes both versions, so a wrongly
     # rotated v5 protrusion is inside the correction ROI, not left behind.
@@ -145,4 +144,4 @@ def refine(g,baseline,raw,alternatives,neighbors,w,t,measurements,protected_shap
             final=trial;events.append(dict(type='local_multi_direction_wing',changed_area_m2=delta));rec.update(accepted=True,reason='local_structure_and_boundary_gain',**detail)
         else:rec['reason']='no_safe_local_evidence_gain'
         diagnostics.append(rec)
-    return final,dict(events=events,wing_attempts=diagnostics,protected_shape=False)
+    return final,dict(events=events,wing_attempts=diagnostics)

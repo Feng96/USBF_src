@@ -1,0 +1,17 @@
+{
+  "science": "manuscript_four_operations",
+  "input_inventory": "GBA only; OSM/Microsoft are inherited provenance",
+  "nDSM_physical_units": "signed metres",
+  "model_height": "clip signed valid height to 0..30m then divide by30; invalid→0 plus validity0",
+  "instances": "one output per valid original input ID; no instance deletion, splitting or detection",
+  "height_attribute": "inherit supplied GBA value; absent source values remain null",
+  "local_thresholds_source": "src/usbf/refinement/detail_rules.py and raster_rules.py",
+  "modification_types": [
+    "unchanged",
+    "addition",
+    "removal",
+    "addition_and_removal",
+    "courtyard_opening"
+  ],
+  "reporting_area_threshold_m2": 0.01
+}

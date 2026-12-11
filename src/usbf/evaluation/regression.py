@@ -36,7 +36,7 @@ def compare(data_dir,product,output):
         expected_modified=not b.equals_exact(r.gba_geometry,0)
         rows.append(dict(key=key,wkb_exact=a.wkb==b.wkb,geometry_exact=a.equals_exact(b,0),
             **geometry_check(am,bm),modification_status_matches=bool(r.modified)==expected_modified,
-            modified=bool(r.modified),circle_gate_status=r.circle_gate_status))
+            modified=bool(r.modified)))
     probabilities=[]
     folder=product.parent/'probabilities'
     for p in sorted(folder.glob('*.tif')):
@@ -45,12 +45,17 @@ def compare(data_dir,product,output):
             x,y=a.read(),b.read();valid=a.dataset_mask()>0;error=np.abs(x[:,valid]-y[:,valid])
             probabilities.append(dict(frame=p.stem,max_absolute_difference=float(error.max()),
                 mean_absolute_difference=float(error.mean()),threshold_crossings={str(t):int(((x>=t)!=(y>=t))[:,valid].sum()) for t in (.25,.35,.45,.5,.65)}))
-    result=dict(status='passed' if all(r['numerically_equivalent'] and r['modification_status_matches'] for r in rows) else 'geometry_regression_difference',
-        comparison='same real inputs, frozen weights and rule definitions; historical GPU/software outputs versus selected execution backend',
+    from usbf.refinement.pipeline import SCIENCE
+    revised = 'science_version' in actual and (actual.science_version == SCIENCE).all()
+    equivalent = all(r['numerically_equivalent'] and r['modification_status_matches'] for r in rows)
+    # The revised workflow has the same expected final polygons on these three specific examples.
+    status = 'passed' if equivalent else 'geometry_regression_difference'
+    result=dict(status=status, all_numerically_equivalent=equivalent,
+        comparison='fixed local sample only: generated polygons compared with the archived v0.1.3 expected polygons',
         objects=rows,probability_comparisons=probabilities,maximum_symmetric_difference_m2=max(r['symmetric_difference_m2'] for r in rows),
         maximum_hausdorff_distance_m=max(r['hausdorff_distance_m'] for r in rows),
         all_geometry_exact=all(r['geometry_exact'] for r in rows),
         geometry_comparison_tolerance_m=ROUND_OFF_METRES,
         comparison_policy='exactness reported separately; same vertex/ring structure and modification status required; numerical roundoff only',
-        scientific_generation_or_scoring_thresholds_changed=False)
+        generation_method_changed=bool(revised))
     save(output,result);return result

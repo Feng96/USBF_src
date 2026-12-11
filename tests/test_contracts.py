@@ -1,8 +1,7 @@
 """Synthetic controls only: these tests are not reference-validation samples."""
 import numpy as np
 import pytest
-from shapely.geometry import Point,box
-from usbf.refinement.osm_gate import gate,osm_key
+from shapely.geometry import Polygon,box
 from usbf.data.sensors import load_sensor
 from usbf.io.common import sha,safe_path
 
@@ -54,20 +53,25 @@ def test_corrupt_input_refused(tmp_path):
     p=tmp_path/'bad.npz';p.write_bytes(b'broken')
     with pytest.raises(ValueError,match='checksum'):load_sensor(dict(path=p,sha256='0'*64),True)
 
-def test_circle_confirmation_positive_is_synthetic():
-    circle=Point(0,0).buffer(20,quad_segs=96)
-    assert gate(box(-20,-20,20,20),circle,circle)['accepted']
+@pytest.mark.parametrize(('target','expected'),[
+    (box(0,0,10,10), 'unchanged'),
+    (box(0,0,10.0005,10), 'unchanged'),
+    (box(0,0,12,10), 'addition'),
+    (box(0,0,8,10), 'removal'),
+    (box(2,0,12,10), 'addition_and_removal'),
+    (Polygon(box(0,0,12,10).exterior,[box(2,2,6,6).exterior]), 'courtyard_opening'),
+])
+def test_reported_operation_uses_geometric_differences(target, expected):
+    from usbf.refinement.pipeline import modification_type
+    original=box(0,0,10,10)
+    assert modification_type(original,target,target.difference(original).area,original.difference(target).area)==expected
 
-def test_rectangle_reference_rejects_synthetic_circle():
-    assert not gate(box(-20,-20,20,20),Point(0,0).buffer(20,quad_segs=96),box(-20,-20,20,20))['accepted']
-
-def test_no_reference_not_confirmed():
-    assert not gate(box(-20,-20,20,20),Point(0,0).buffer(20),None)['accepted']
-
-def test_exact_identifier_rules():
-    assert osm_key('-123')==('relation','123')
-    assert osm_key('123.0')==('way','123')
-    with pytest.raises(AssertionError):osm_key('12.5')
+def test_growing_existing_hole_is_a_courtyard_opening():
+    from usbf.refinement.pipeline import modification_type
+    shell=box(0,0,10,10).exterior
+    before=Polygon(shell,[box(3,3,5,5).exterior])
+    after=Polygon(shell,[box(2,2,6,6).exterior])
+    assert modification_type(before,after,0,before.difference(after).area)=='courtyard_opening'
 
 def test_asset_path_escape_refused(tmp_path):
     with pytest.raises(ValueError):safe_path(tmp_path,'../outside')
@@ -97,14 +101,14 @@ def test_hollow_requires_real_low_height_not_mask_dropout():
     w['height_valid'][40:60,40:60]=False
     b,_=measure(w);assert not any(r['family']=='hollow' and 'S' in r['levels'] for r in b)
 
-def test_exact_reference_missing_ambiguous_and_ms_cannot_confirm():
-    from usbf.refinement.osm_policy_frozen import References
-    refs=object.__new__(References);refs.byid={};refs.ambiguous=set()
-    a=box(-115.21,36.20,-115.20,36.21)
-    assert refs.assess('osm','123',a,a)['reason']=='no_verified_local_OSM_reference'
-    refs.byid[('way','123')]=a;refs.ambiguous.add(('way','123'))
-    assert refs.assess('osm','123',a,a)['reason']=='ambiguous_OSM_snapshot_geometry'
-    assert refs.assess('ms','123',a,a)['reason']=='not_OSM_source_exact_match_unavailable'
+def test_joint_guard_restores_source_for_new_overlap():
+    import geopandas as gpd
+    from usbf.refinement.pipeline import joint_guard
+    original=np.array([box(-115,36,-114.999,36.001),box(-114.9989,36,-114.998,36.001)])
+    neighbor=gpd.GeoDataFrame({'key':['one','two']},geometry=original,crs=4326)
+    candidates=original.copy(); candidates[0]=box(-115,36,-114.9985,36.001)
+    final,guards=joint_guard(original,candidates,neighbor,neighbor.key.to_numpy())
+    assert final[0].wkb==original[0].wkb and guards==[{'key':'one','reason':'joint_or_original_neighbor_overlap'}]
 
 def test_hole_and_original_geometry_survive_geoparquet_readback(tmp_path):
     import geopandas as gpd,shapely
@@ -155,15 +159,15 @@ def test_archive_traversal_is_rejected(tmp_path):
     with pytest.raises(ValueError,match='escapes'):fetch(tmp_path/'cache',registry)
     assert not (tmp_path/'escaped').exists()
 
-def test_metrics_use_selected_geometry_column_for_before_confirmation():
-    """Inactive final geometry must not replace the selected pre-gate geometry."""
+def test_metrics_use_the_active_geometry_column():
+    """The scorer uses the selected geometry column of each product."""
     import geopandas as gpd,pandas as pd
     from usbf.evaluation.replay import score_geometries
     source=gpd.GeoDataFrame(dict(key=['k']),geometry=[box(500000,4000000,500002,4000002)],crs=32611).set_index('key')
     reference=source.copy();reference.index=['r']
-    product=source.copy();product['pre_confirmation_geometry']=source.geometry.copy()
+    product=source.copy();product['original_geometry']=source.geometry.copy()
     product['geometry']=[box(500000,4000000,500008,4000008)]
-    old=product.set_geometry('pre_confirmation_geometry')
+    old=product.set_geometry('original_geometry')
     left,bottom,right,top=product.to_crs(5070).total_bounds
     pairs=pd.DataFrame([dict(key='k',reference_id='r',shift_east_m=0.,shift_north_m=0.,
         roi_xmin=left-5,roi_ymin=bottom-5,roi_xmax=right+5,roi_ymax=top+5)])

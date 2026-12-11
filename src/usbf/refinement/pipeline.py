@@ -1,16 +1,30 @@
-"""Local adapter around the unchanged manuscript rule definitions."""
+"""Generate local footprints using the four refinement outcomes in the revised paper."""
 from pathlib import Path
 import time
 import geopandas as gpd
-import pandas as pd
 import numpy as np
 import shapely
-from . import context as C,object_engine as E,osm_policy_frozen as O
+from . import context as C,object_engine as E
 from usbf.io.common import read,save,sha
 from usbf.data.sensors import load_sensor
 from usbf.models.inference import run as infer
 
-SCIENCE='GBA_V6circle_V7_reference_night_v003_20260911'
+SCIENCE = 'manuscript_four_operations'
+AREA_THRESHOLD_M2 = 0.01
+
+
+def modification_type(original, final, added, removed):
+    """Classify projected polygons, with increased interior-hole area taking precedence."""
+    if E.G.holes_of(final).area - E.G.holes_of(original).area > AREA_THRESHOLD_M2:
+        return 'courtyard_opening'
+    if added > AREA_THRESHOLD_M2 and removed > AREA_THRESHOLD_M2:
+        return 'addition_and_removal'
+    if added > AREA_THRESHOLD_M2:
+        return 'addition'
+    if removed > AREA_THRESHOLD_M2:
+        return 'removal'
+    return 'unchanged'
+
 
 def joint_guard(original,candidates,neighbors,keys):
     """Same three-pass simultaneous/original-neighbor guard as the fixed replay."""
@@ -67,8 +81,6 @@ def generate(data_dir,output,device='cpu',threads=2,historical_probabilities=Fal
     if targets.key.duplicated().any():raise ValueError('Source building IDs must be unique')
     if not targets.geometry.is_valid.all():raise ValueError('Invalid original geometry: quarantine outside this small example')
     E.COHORT=gpd.read_parquet(example/'neighbors.parquet');C.OUT=state;E.CTX=C.Context()
-    E.BASE=gpd.GeoDataFrame({'key':pd.Series(dtype=str),'shape_changed':pd.Series(dtype=bool),'hollow_cut':pd.Series(dtype=bool)},
-        geometry=gpd.GeoSeries([],crs=4326),crs=4326).set_index('key')
     records_out=[];audits=[];coverage={}
     for row in targets.itertuples():
         rec,audit=E.process(row);records_out.append(rec);audits.append(audit)
@@ -78,33 +90,41 @@ def generate(data_dir,output,device='cpu',threads=2,historical_probabilities=Fal
             inside=E.R.burn(w['g'],w['signed'].shape,rasterio.Affine(w['gx'],0,0,0,w['gy'],0))
             coverage[row.key]=float(w['height_valid'][inside].mean()) if inside.any() else 0.
         else:coverage[row.key]=0.
-    originals=targets.geometry.to_numpy();candidates=shapely.from_wkb([r['V7_wkb'] for r in records_out])
-    candidates,guards=joint_guard(originals,candidates,E.COHORT,targets.key.to_numpy())
-    O.OUT=data_dir/'osm';refs=O.References();out=[]
-    for row,rec,audit,candidate in zip(targets.itertuples(),records_out,audits,candidates):
-        rec['V7_wkb']=candidate.wkb.hex()
-        gated=O.apply(rec,row.geometry,row.source,row.id,refs=refs)
-        geometry=shapely.from_wkb(bytes.fromhex(gated['V7_wkb']));changed=not geometry.equals_exact(row.geometry,0)
-        a,b=gpd.GeoSeries([row.geometry,geometry],crs=4326).to_crs(5070)
-        old_holes=sum(len(p.interiors) for p in E.G.parts(row.geometry));new_holes=sum(len(p.interiors) for p in E.G.parts(geometry))
-        kind='unchanged' if not changed else 'circular_or_elliptical_replacement' if gated['circle_gate_status']=='confirmed' else 'interior_opening' if new_holes>old_holes else 'local_boundary_revision'
-        attrs={k:getattr(row,k) for k in targets.columns if k not in ('geometry','Index')}
-        attrs.update(geometry=geometry,gba_geometry=row.geometry,pre_confirmation_geometry=candidate,modified=changed,modification_type=kind,
-            area_before_m2=a.area,area_after_m2=b.area,added_area_m2=b.difference(a).area,removed_area_m2=a.difference(b).area,
-            height=getattr(row,'height',None),height_inherited=True,height_valid_fraction=coverage[row.key],
-            height_missing=coverage[row.key]==0,height_incomplete=coverage[row.key]<1,
-            science_version=SCIENCE,circle_gate_policy=O.VERSION,circle_gate_applied=gated['circle_gate_applied'],
-            circle_gate_status=gated['circle_gate_status'],circle_gate_reason=gated['circle_gate_reason'],
-            circle_candidate=bool(rec['circle_candidate']),circle_proposed_before_gate=gated['circle_proposed_before_gate'],
-            processing_status=gated['status'],decision=gated['V7_decision'],holes_before=old_holes,holes_after=new_holes)
-        out.append(attrs);audit['OSM_confirmation']=gated.get('evidence',{}).get('OSM_circle_gate',dict(status='not_applicable'))
-    product=gpd.GeoDataFrame(out,crs=4326);product['gba_geometry']=gpd.GeoSeries(product.gba_geometry,crs=4326)
-    product['pre_confirmation_geometry']=gpd.GeoSeries(product.pre_confirmation_geometry,crs=4326)
+    originals = targets.geometry.to_numpy()
+    candidates = gpd.GeoSeries([r['geometry'] for r in records_out], crs=targets.crs).to_numpy()
+    candidates, guards = joint_guard(originals, candidates, E.COHORT, targets.key.to_numpy())
+    reverted = {item['key'] for item in guards}
+    original_metric = targets.geometry.to_crs(5070)
+    final_metric = gpd.GeoSeries(candidates, crs=targets.crs).to_crs(5070)
+    out = []
+    for row, rec, geometry, before, after in zip(targets.itertuples(), records_out, candidates, original_metric, final_metric):
+        added = after.difference(before).area
+        removed = before.difference(after).area
+        kind = modification_type(before, after, added, removed)
+        if kind == 'unchanged':
+            geometry, after, added, removed = row.geometry, before, 0., 0.
+        attrs = {k: getattr(row, k) for k in targets.columns if k not in ('geometry', 'Index')}
+        attrs.update(geometry=geometry, original_geometry=row.geometry, gba_geometry=row.geometry,
+                     modified=kind != 'unchanged', modification_type=kind,
+                     area_before_m2=before.area, area_after_m2=after.area,
+                     added_area_m2=added, removed_area_m2=removed,
+                     height=getattr(row, 'height', None), height_inherited=True,
+                     height_valid_fraction=coverage[row.key], height_missing=coverage[row.key] == 0,
+                     height_incomplete=coverage[row.key] < 1, science_version=SCIENCE,
+                     processing_status=rec['status'],
+                     decision='keep_original_overlap' if row.key in reverted else rec['decision'],
+                     possible_small_FP=rec['possible_small_FP'], hollow_cut=kind == 'courtyard_opening',
+                     holes_before=sum(len(p.interiors) for p in E.G.parts(before)),
+                     holes_after=sum(len(p.interiors) for p in E.G.parts(after)))
+        out.append(attrs)
+    product = gpd.GeoDataFrame(out, crs=targets.crs)
+    for name in ('original_geometry', 'gba_geometry'):
+        product[name] = gpd.GeoSeries(product[name], crs=targets.crs)
     product.to_parquet(output/'USBF.parquet',index=False)
     back=gpd.read_parquet(output/'USBF.parquet')
     if not np.array_equal(shapely.to_wkb(product.geometry),shapely.to_wkb(back.geometry)):raise AssertionError('Final WKB readback differs')
     if not np.array_equal(shapely.to_wkb(product.gba_geometry),shapely.to_wkb(back.gba_geometry)):raise AssertionError('Original WKB readback differs')
-    if not np.array_equal(shapely.to_wkb(product.pre_confirmation_geometry),shapely.to_wkb(back.pre_confirmation_geometry)):raise AssertionError('Pre-confirmation WKB readback differs')
+    if not np.array_equal(shapely.to_wkb(product.original_geometry),shapely.to_wkb(back.original_geometry)):raise AssertionError('Original WKB field readback differs')
     if back.key.tolist()!=targets.key.tolist():raise AssertionError('Source ID order changed during export')
     if back.source.tolist()!=targets.source.tolist() or back.id.tolist()!=targets.id.tolist():raise AssertionError('Source provenance changed during export')
     if not back.geometry.is_valid.all() or not back.key.is_unique:raise AssertionError('Invalid export or duplicate IDs')
@@ -113,6 +133,6 @@ def generate(data_dir,output,device='cpu',threads=2,historical_probabilities=Fal
         mode='archived_probability_regression_only' if historical_probabilities else 'actual_frozen_model_generation',
         elapsed_seconds=time.time()-start,output_sha256=sha(output/'USBF.parquet'),
         source_geometry_readback_exact=True,final_geometry_readback_exact=True,
-        circle_confirmation_counts=product.circle_gate_status.value_counts().to_dict(),
-        missing_height_simulation=missing_height,science_version=SCIENCE,policy=O.VERSION,inference=inference)
+        outcome_counts=product.modification_type.value_counts().to_dict(),
+        missing_height_simulation=missing_height,science_version=SCIENCE,inference=inference)
     save(output/'GENERATION.json',report);return report

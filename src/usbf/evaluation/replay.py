@@ -1,6 +1,5 @@
 """Re-rasterize fixed geometries. Existing metric CSVs are comparison-only."""
 from pathlib import Path
-from types import SimpleNamespace
 import time
 import geopandas as gpd
 import pandas as pd
@@ -9,7 +8,7 @@ import shapely
 from shapely.geometry import box
 from shapely import affinity
 from . import metrics as M,classification as K
-from usbf.io.common import save,read
+from usbf.io.common import save
 
 FRAMES=('raw_reference','reference_in_NAIP_frame')
 METRICS=('iou','bf1_1m','bf1_2m')
@@ -55,34 +54,56 @@ def summarize(data,populations,products=('USBF_OSM_gate',)):
                         improved=int((delta>.01).sum()),stable=int((delta.abs()<=.01).sum()),worsened=int((delta<-.01).sum())))
     return pd.DataFrame(rows)
 
+def score_generated_product(folder, output, path, example):
+    pairs = pd.read_csv(folder/'fixed_matches.csv').set_index('key', drop=False)
+    product = gpd.read_parquet(path).set_index('key')
+    if not product.index.is_unique or not pairs.index.is_unique or not pairs.reference_id.is_unique:
+        raise ValueError('Fixed matching requires unique source and reference IDs')
+    # Full inputs include many objects outside the evaluation subset.
+    if example and set(product.index) != set(pairs.index):
+        raise ValueError('Example product must contain exactly the fixed example IDs')
+    missing = pairs.index.difference(product.index)
+    if len(missing):
+        raise ValueError(f'Product lacks {len(missing)} fixed IDs, including {missing[0]}')
+    product = product.loc[pairs.index]
+    original = product.set_geometry('gba_geometry')
+    refs = gpd.read_parquet(folder/'reference_raw.parquet')
+    if 'reference_id' in refs:
+        refs = refs.set_index('reference_id')
+    scores = score_geometries(original, {'USBF': product}, refs, pairs.reset_index(drop=True))
+    data = pairs[['key', 'reference_id', 'parent']].join(product[['modification_type']]).join(scores)
+    data.to_csv(output/'OBJECT_METRICS.csv', index=False)
+    changed = data.modification_type.ne('unchanged')
+    groups = {'all': data, 'modified': data[changed], 'unchanged': data[~changed]}
+    for action, rows in data[changed].groupby('modification_type'):
+        groups[action] = rows
+    summarize(data, groups, ('USBF',)).to_csv(output/'generated_summary.csv', index=False)
+    result = dict(status='passed', actual_geometry_pairs=len(data), modified=int(changed.sum()),
+                  geometry_rasterization_executed=True, reference_translated_only=True,
+                  matching_refitted=False, score_csv_used_as_input=False,
+                  sample='local generation example' if example else 'archived fixed evaluation IDs')
+    save(output/'GEOMETRY_REPLAY.json', result)
+    return result
+
 def replay(data_dir,output,example_product=None,generated_product=None):
     start=time.time();data_dir=Path(data_dir);output=Path(output);output.mkdir(parents=True,exist_ok=True)
-    folder=data_dir/('example' if example_product else 'primary');pairs=pd.read_csv(folder/'fixed_matches.csv').set_index('key',drop=False)
-    if example_product:
-        product=gpd.read_parquet(example_product).set_index('key')
-        original=gpd.GeoDataFrame(product.drop(columns='geometry'),geometry=product.gba_geometry,crs=4326).to_crs(32611)
-        refs=gpd.read_parquet(folder/'reference_raw.parquet')
-        products={'USBF_OSM_gate':product};pairs=pairs.loc[product.index].copy()
-    else:
-        original=gpd.read_parquet(folder/'gba.parquet');refs=gpd.read_parquet(folder/'reference_raw.parquet')
-        products={'USBF_old':gpd.read_parquet(folder/'usbf_before_gate.parquet'),
-                  'USBF_OSM_gate':gpd.read_parquet(folder/'usbf.parquet')}
-        if 'key' in original:original=original.set_index('key')
-        for k,v in list(products.items()):
-            if 'key' in v:products[k]=v.set_index('key')
-        if generated_product:
-            full=gpd.read_parquet(generated_product).set_index('key')
-            missing=set(pairs.index)-set(full.index)
-            if missing:raise ValueError('Generated product is missing fixed primary objects: '+str(sorted(missing)[:5]))
-            final=full.loc[pairs.index].copy()
-            if 'pre_confirmation_geometry' not in final:raise ValueError('Generated product must retain its pre-confirmation geometry')
-            products={'USBF_old':final.set_geometry('pre_confirmation_geometry'),'USBF_OSM_gate':final}
+    if example_product and generated_product:
+        raise ValueError('Select one product to evaluate')
+    if example_product or generated_product:
+        folder = data_dir/('example' if example_product else 'primary')
+        return score_generated_product(folder, output, example_product or generated_product, bool(example_product))
+    # Numerical reproduction of the archived v0.1.3 reference scores.
+    folder=data_dir/'primary';pairs=pd.read_csv(folder/'fixed_matches.csv').set_index('key',drop=False)
+    original=gpd.read_parquet(folder/'gba.parquet');refs=gpd.read_parquet(folder/'reference_raw.parquet')
+    products={'USBF_old':gpd.read_parquet(folder/'usbf_before_gate.parquet'),
+              'USBF_OSM_gate':gpd.read_parquet(folder/'usbf.parquet')}
+    if 'key' in original:original=original.set_index('key')
+    for k,v in list(products.items()):
+        if 'key' in v:products[k]=v.set_index('key')
     if 'reference_id' in refs:refs=refs.set_index('reference_id')
     if not pairs.reference_id.is_unique:raise ValueError('Fixed matching is not one-to-one')
     scores=score_geometries(original,products,refs,pairs.reset_index(drop=True))
     data=pairs.join(scores);changed=~shapely.equals_exact(original.loc[pairs.index].geometry.to_numpy(),products['USBF_OSM_gate'].to_crs(original.crs).loc[pairs.index].geometry.to_numpy(),0)
-    # A CRS roundtrip may alter floating coordinates. Primary data retain their exact original matched CRS.
-    if example_product or generated_product:changed=products['USBF_OSM_gate'].loc[pairs.index,'modified'].to_numpy(bool)
     data['gated_modified']=changed
     data.to_csv(output/'OBJECT_METRICS.csv',index=False)
     populations={'all':data,'modified':data[changed],'unchanged':data[~changed],
@@ -92,28 +113,27 @@ def replay(data_dir,output,example_product=None,generated_product=None):
     summary=summarize(data,populations,tuple(products));summary.to_csv(output/'Table3_and_frame_sensitivity.csv',index=False)
     verification=dict(actual_geometry_pairs=len(data),geometry_rasterization_executed=True,
                       reference_translated_only=True,matching_refitted=False,score_csv_used_as_input=False)
-    if not example_product:
-        if len(data)!=2019 or int(changed.sum())!=171:raise AssertionError('Primary sample definition changed')
-        counts=data.loc[changed,'original_action_class'].value_counts().to_dict()
-        if counts!={'addition_only':144,'removal_only':20,'addition_and_removal':7}:raise AssertionError(counts)
-        expected=pd.read_csv(folder/'expected_metrics.csv').set_index('key')
-        from .numerical import compare_metric_columns
-        numeric=compare_metric_columns(scores,expected)
-        errors=numeric['individual_column_differences']
-        save(output/'NUMERICAL_REGRESSION.json',numeric)
-        verification.update(expected_metrics_used_only_after_rescoring=True,maximum_metric_difference=max(errors.values()),
-                            individual_column_differences=errors,accepted_operation_counts=counts,numerical_regression=numeric)
-        if numeric['status']!='passed':raise AssertionError('Historical metric regression differs: '+str(numeric['failing_columns']))
-        q=summary[summary.population.eq('modified')&summary.reference_frame.eq('reference_in_NAIP_frame')&summary['product'].eq('USBF_OSM_gate')]
-        i=q[q.metric.eq('iou')].iloc[0];f=q[q.metric.eq('bf1_1m')].iloc[0]
-        if (i.improved,i.stable,i.worsened)!=(102,22,47):raise AssertionError('IoU outcome counts changed')
-        verification['registered_modified']=dict(iou_before=i.gba_mean,iou_after=i.usbf_mean,bf1_before=f.gba_mean,bf1_after=f.usbf_mean,
-            iou_delta_pp=i.delta_pp,bf1_delta_pp=f.delta_pp,iou_ci=[i.ci_low_pp,i.ci_high_pp],bf1_ci=[f.ci_low_pp,f.ci_high_pp])
-        from .report import build
-        build(data,original,products['USBF_OSM_gate'],pd.read_csv(folder/'registrations.csv'),summary,output)
-        from .curved_reference import replay as curved_replay
-        verification['separate_curved_reference_replay']=curved_replay(data_dir,output/'curved_reference')
-        import shutil
-        shutil.copyfile(output/'curved_reference/CURVED_SUMMARY.csv',output/'TableS8_curved_reference.csv')
+    if len(data)!=2019 or int(changed.sum())!=171:raise AssertionError('Primary sample definition changed')
+    counts=data.loc[changed,'original_action_class'].value_counts().to_dict()
+    if counts!={'addition_only':144,'removal_only':20,'addition_and_removal':7}:raise AssertionError(counts)
+    expected=pd.read_csv(folder/'expected_metrics.csv').set_index('key')
+    from .numerical import compare_metric_columns
+    numeric=compare_metric_columns(scores,expected)
+    errors=numeric['individual_column_differences']
+    save(output/'NUMERICAL_REGRESSION.json',numeric)
+    verification.update(expected_metrics_used_only_after_rescoring=True,maximum_metric_difference=max(errors.values()),
+                        individual_column_differences=errors,accepted_operation_counts=counts,numerical_regression=numeric)
+    if numeric['status']!='passed':raise AssertionError('Historical metric regression differs: '+str(numeric['failing_columns']))
+    q=summary[summary.population.eq('modified')&summary.reference_frame.eq('reference_in_NAIP_frame')&summary['product'].eq('USBF_OSM_gate')]
+    i=q[q.metric.eq('iou')].iloc[0];f=q[q.metric.eq('bf1_1m')].iloc[0]
+    if (i.improved,i.stable,i.worsened)!=(102,22,47):raise AssertionError('IoU outcome counts changed')
+    verification['registered_modified']=dict(iou_before=i.gba_mean,iou_after=i.usbf_mean,bf1_before=f.gba_mean,bf1_after=f.usbf_mean,
+        iou_delta_pp=i.delta_pp,bf1_delta_pp=f.delta_pp,iou_ci=[i.ci_low_pp,i.ci_high_pp],bf1_ci=[f.ci_low_pp,f.ci_high_pp])
+    from .report import build
+    build(data,original,products['USBF_OSM_gate'],pd.read_csv(folder/'registrations.csv'),summary,output)
+    from .curved_reference import replay as curved_replay
+    verification['separate_curved_reference_replay']=curved_replay(data_dir,output/'curved_reference')
+    import shutil
+    shutil.copyfile(output/'curved_reference/CURVED_SUMMARY.csv',output/'TableS8_curved_reference.csv')
     verification.update(status='passed',elapsed_seconds=time.time()-start);save(output/'GEOMETRY_REPLAY.json',verification)
     return verification

@@ -1,10 +1,8 @@
 import warnings
 import numpy as np
 from scipy import ndimage as ndi
-from shapely.geometry import Polygon, Point, LineString
+from shapely.geometry import Polygon
 from shapely.ops import unary_union
-from shapely import affinity
-from skimage.measure import EllipseModel
 from . import raster_rules as R
 from usbf._vendor.buildingregulariser.regularization import regularize_single_polygon
 from usbf._vendor.building_boundary.core.segment import BoundarySegment
@@ -35,64 +33,8 @@ def sampled_ring(g, n=256):
     return np.asarray([g.exterior.interpolate(i / n, normalized=True).coords[0]
                        for i in range(n)])
 
-def fit_primitive(raw):
-    """Fit on raw boundary, NEVER on regularized/smoothed polygon.
-
-    Uniform arc-length residuals + IoU + solidity + ellipse rectangularity gate.
-    Caller additionally checks cross-threshold agreement, context and sensors.
-    """
-    if raw.geom_type != 'Polygon' or raw.area < 30:
-        return None, 'nonprimitive', {}
-    shell = Polygon(raw.exterior)
-    pts = sampled_ring(shell)
-    sol = shell.area / shell.convex_hull.area
-    rect = shell.area / shell.minimum_rotated_rectangle.area
-    circularity = 4 * np.pi * shell.area / shell.length ** 2
-    a = np.column_stack((2 * pts, np.ones(len(pts))))
-    cx, cy, k = np.linalg.lstsq(a, np.sum(pts ** 2, axis=1), rcond=None)[0]
-    radius = np.sqrt(max(k + cx * cx + cy * cy, 0))
-    residual = np.abs(np.linalg.norm(pts - [cx, cy], axis=1) - radius) / max(radius, 1e-9)
-    circle = Point(cx, cy).buffer(radius, quad_segs=96)
-    short, long, _ = R.size(shell)
-    metrics = dict(circle_iou=poly_iou(shell, circle), circle_p95=float(np.quantile(residual, .95)),
-                   solidity=float(sol), rectangularity=float(rect), raw_circularity=float(circularity))
-    if (metrics['circle_iou'] >= .90 and long / max(short, 1e-9) <= 1.18 and
-            metrics['circle_p95'] <= .12 and residual.max() <= .25 and
-            np.std(np.linalg.norm(pts - [cx, cy], axis=1)) / max(radius, 1e-9) <= .07 and
-            sol >= .94 and circularity >= .55):
-        return circle, 'circle', metrics
-    model = EllipseModel()
-    if not model.estimate(pts):
-        return None, 'nonprimitive', metrics
-    cx, cy, ax, by, theta = model.params
-    if not np.all(np.isfinite(model.params)) or min(ax, by) < 3:
-        return None, 'nonprimitive', metrics
-    ellipse = affinity.rotate(affinity.scale(Point(0, 0).buffer(1, quad_segs=96), ax, by),
-                              theta, origin=(0, 0), use_radians=True)
-    ellipse = affinity.translate(ellipse, cx, cy)
-    residual = np.asarray([ellipse.boundary.distance(Point(p)) for p in pts]) / min(ax, by)
-    metrics.update(ellipse_iou=poly_iou(shell, ellipse), ellipse_p95=float(np.quantile(residual, .95)),
-                   ellipse_aspect=float(max(ax, by) / min(ax, by)))
-    if (metrics['ellipse_iou'] >= .92 and metrics['ellipse_p95'] <= .10 and
-            residual.max() <= .20 and 1.18 < metrics['ellipse_aspect'] <= 3 and
-            sol >= .95 and .68 <= rect <= .86 and circularity >= .40):
-        return ellipse, 'ellipse', metrics
-    return None, 'nonprimitive', metrics
-
 def holes_of(g):
     return unary_union([Polygon(r) for p in parts(g) for r in p.interiors])
-
-def primitive_branch(raw, alternatives):
-    fitted, kind, metrics = fit_primitive(raw)
-    if fitted is None:
-        return None, kind, metrics
-    checks = [fit_primitive(g) for g in alternatives]
-    stable = all(q is not None and k == kind and poly_iou(fitted, q) >= .85
-                 for q, k, _ in checks)
-    metrics['cross_threshold_shape_stable'] = stable
-    if not stable:
-        return None, 'unstable_' + kind, metrics
-    return fitted.difference(holes_of(raw)), kind, metrics
 
 def directions(g):
     """Long GBA edges supply multiple axis families, not a single bounding box."""
