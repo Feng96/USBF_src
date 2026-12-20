@@ -1,0 +1,15 @@
+height_condition,training_configuration,selected_epoch,true_positive_pixels,false_positive_pixels,false_negative_pixels,true_negative_pixels,supervised_pixels,iou_pct
+Unperturbed,Baseline training,19,11347807,1029477,1250786,42643562,56271632,83.2679
+All height missing,Baseline training,19,10836719,1472787,1761874,42200252,56271632,77.0125
+Block missing,Baseline training,19,11297823,1099083,1300770,42573956,56271632,82.4799
+Height bias,Baseline training,19,11060052,1938525,1538541,41734514,56271632,76.0815
+Block height increase,Baseline training,19,11145804,1095104,1452789,42577935,56271632,81.3937
+Spatial averaging,Baseline training,19,11611587,1723008,987006,41950031,56271632,81.0774
+Spatial displacement,Baseline training,19,10727638,1546960,1870955,42126079,56271632,75.8375
+Unperturbed,Training with height perturbations and boundary supervision,20,11395756,1213807,1202837,42459232,56271632,82.5038
+All height missing,Training with height perturbations and boundary supervision,20,11017789,1669041,1580804,42003998,56271632,77.2223
+Block missing,Training with height perturbations and boundary supervision,20,11357949,1281361,1240644,42391678,56271632,81.8299
+Height bias,Training with height perturbations and boundary supervision,20,11177792,1443910,1420801,42229129,56271632,79.5997
+Block height increase,Training with height perturbations and boundary supervision,20,11296223,1234122,1302370,42438917,56271632,81.6631
+Spatial averaging,Training with height perturbations and boundary supervision,20,11413419,1407913,1185174,42265126,56271632,81.4866
+Spatial displacement,Training with height perturbations and boundary supervision,20,11063362,1554546,1535231,42118493,56271632,78.1690

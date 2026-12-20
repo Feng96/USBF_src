@@ -1,0 +1,18 @@
+{
+  "archive_prefix": "https://data.source.coop/opengeos/us-buildings/archived/2026-10-27/",
+  "observation_date_eastern": "2026-12-19",
+  "historical_manifest_sha256": "a59707b0cf2b0120f3180a23cc26e2c9fd7724a0c25a4da1c0858c8bea7368fb",
+  "label_tiles": 3522,
+  "archive_rows": 150261726,
+  "label_counts_sha256": "198a13e0b13285e39c15ddc7e33e5e853d26520b7cd185f0f81c784766e15727",
+  "repair_tiles": 189,
+  "repair_rows": 24042632,
+  "repair_counts_sha256": "331af15db609ea5a7306d38b14050e87f889f43d5bdbbfce07114ea76e451457",
+  "repair_ids": 233,
+  "repair_set_sha256": "21a1bb63f76b8f54e77ca69c6cce5f1b6b7c872dce01f971bb73143aa4e56712",
+  "matched_ids": 30395,
+  "matched_set_sha256": "6f774c14cf272636d8f3bef50d311f54f465bc6039dfeb01ef62c5acbf54c253",
+  "distinct_union_ids": 30628,
+  "intersection_ids": 0,
+  "union_set_sha256": "4e418cc9113956eeb8394ba6e91f940b97dcf6f16bc9d969aed6b56cae091db0"
+}

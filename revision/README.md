@@ -1,57 +1,72 @@
 # Revised USBF validation
 
-This workflow evaluates original GlobalBuildingAtlas (GBA) and delivered USBF outlines against the same independent monthly SpaceNet 7 label in each of five scenes. It uses the fixed USBF sample from 23 November 2026. The release asset also contains a Los Angeles County courtyard assessment, geographic model-window checks, external B0/B1 mask-test counts and the source crops for Figures 3–6.
+Use **[USBF_Revised_Validation.zip](https://github.com/Feng96/USBF_src/releases/download/v0.2.0/USBF_Revised_Validation.zip)** for the revised paper. The kit includes a frozen copy of the code, verification tables and matching data. Its `REPRODUCTION.json` identifies the source commit and the validation input SHA-256. The underlying USBF software is v0.2.0. The original Git tag and its automatic source downloads retain the earlier five-site evaluation. The older `usbf-revision-validation-inputs.zip` belongs to that tagged code.
 
-## Run locally
+## Run the submitted analyses
 
-From the repository root, use Python 3.11 and an empty working directory. Four workers require four CPU cores. The input archive downloads on the first run.
+Unzip the kit and work from the extracted `USBF_Revised_Validation` directory. Use Python 3.11 and a new output directory. No training, compute cluster or cloud account is required. The first installation needs the Python packages. Later validation runs can be fully offline.
 
-~~~sh
+```sh
 python3.11 -m venv .venv-validation
-. .venv-validation/bin/activate
+source .venv-validation/bin/activate
 python -m pip install -r revision/requirements.txt
-python revision/run.py --work-dir outputs/revision --workers 4
-~~~
+python revision/run.py --offline --work-dir outputs/revised --workers 4
+```
 
-To also draw Figures 3–6, install the plotting requirements and use a separate working directory for the illustrated run. For offline use, download the data asset once and supply its path.
+On Windows use `py -3.11 -m venv .venv-validation` and `.\.venv-validation\Scripts\Activate.ps1` in PowerShell before the last two commands. The output is `outputs/revised/results/`. Existing results are never overwritten. To check only input integrity add `--verify-only`. From a fresh checkout of main, omit `--offline` for the first run to retrieve the public kit automatically, or supply `--asset /path/to/USBF_Revised_Validation.zip`. The downloader reads only the expected data member of the kit and verifies its pinned hash. If your copy of the code and data differ, use the copy of the code bundled with the kit.
 
-~~~sh
+## Read the results
+
+Start with `results/paper/index.csv` for the mapping from the paper to the computed tables. The folder contains 28 data tables or panels and a display check report. The independent reference cells in [metadata/paper](seven/metadata/paper) validate numerical values after rounding. The workflow also checks the unrounded numerical outputs against all 29 reference CSVs and checks the archive totals separately. See `verification.json` for file hashes and the verification mode. All percentages and percentage-point differences use unrounded quantities. Counts and identifiers must agree exactly.
+
+| Paper | Inputs and computation | Results under results/ |
+|---|---|---|
+| Table 1 and §3.4.1 | Archived label counts for 3,522 tiles, repair evidence for 189 affected tiles, matched-set check | `table_1.csv`, `topology_checks.csv` |
+| Tables 2–5, S5–S8 | Rebuild GBA–SpaceNet 7 pairs from overlap candidates, score both products against the same polygons and classify edits by geometry | `per_building_scores.csv`, `site_scores.csv`, `centroid_distances.csv`, `scores_by_modification_type.csv`, `scores_by_source.csv`, `transitions.csv`, `table_s5_matching.csv` |
+| Tables S10, S13–S16 | Refit translations, score the edited buildings and resample whole scenes within each group | `calibration.csv`, `translated_scores.csv`, `controls_by_site_and_group.csv`, `iou_intervals.csv` |
+| Table 6 and S12 | Exclude LA11, then recalculate local and whole-building IoUs from the archived candidate geometries | `county_candidates.csv`, `county_cases.csv`, `county_local.csv`, `county_whole.csv`, `table_6.csv`, `table_s12.csv` |
+| S1, Tables S1–S4 | [Editing rules](../configs/manuscript_refinement.json), paired checkpoints and model-selection records, confusion counts and 47 external test windows | `table_s2.csv`, `table_s3.csv`, `table_s4.csv`, `mask_window_checks.csv` |
+| Tables S9, S9A and S11 | [Data sources](DATA_LICENSES.md), [source inventory](../docs/external_assets.csv) and four geometry examples | `table_s11.csv` and source records in the kit |
+
+Tables S1, S9 and S9A describe rules or data provenance. The kit does not derive acquisition dates from imagery. The segmentation tables use archived scores and counts. For actual CPU inference and local footprint generation, run the [frozen-model example](../README.md#generate-footprints-on-a-cpu) in its own environment. The 5 external segmentation test sites are independent of the SpaceNet 7 evaluation. The four examples in Figure 3 test geometry classifications. They do not require model training.
+
+## Populations and checks
+
+| Group | Matched | Edited | Original IoU difference, edited (pp) | Centroid-aligned IoU difference, edited (pp) |
+|---|---:|---:|---:|---:|
+| Seven detailed sites | 18,904 | 611 | +2.40 | +0.57 |
+| Remaining six | 11,491 | 84 | −2.29 | −5.14 |
+| All 13 | 30,395 | 695 | +1.83 | −0.12 |
+
+The seven detailed sites are Contra Costa County, San Marcos, Benton County, Clark County, Fulton County, Salt Lake County and Ascension Parish. Each building enters once. The full 13-scene comparison uses the same monthly labels, eligibility masks and one-to-one matching rule. Scores use the USBF footprints frozen on 23 November 2026. The historical five-site and eight-site regression groups are written separately under `historical/`.
+
+Polygon IoU and boundary F1 use EPSG:5070. F1 uses a world-anchored 0.5 m grid with 1 m and 2 m tolerances. One-to-one pairs are fixed before evaluating USBF. At original positions the mean IoU difference across all 18,904 pairs is +0.08 percentage points. The 611 edits include 401 additions only, 197 removals only and 13 combined edits. A change in area must exceed 0.01 m². A newly opened interior takes precedence. Outcome counts use a strict threshold of one percentage point.
+
+The centroid comparison separately shifts each product to the reference centroid. For the distinct translation control, 18,293 retained GBA outlines supply site offsets. The 611 edited buildings have a mean IoU of 0.5380 for translated GBA and 0.5158 for unshifted USBF. A separate holdout check fits offsets outside each test quadrant. Intervals condition on those fits. Seven sites use 823,543 ordered resamples. Six use 46,656, of which the Lea-only draw contributes to all matches but has no edits. All 13 use 100,000 PCG64 multinomial draws with seed 20261213. The seven-site aligned interval spans −1.05 to +2.46 percentage points.
+
+For Los Angeles County, 31 candidate cuts include one in a model-selection window. LA11 is retained for the Figure 3 illustration and excluded from the 30 evaluated cases. Of 17 substantial cuts, 16 reach opening-level IoU ≥ 0.50. Of the 25 unique building matches, 16 have substantial cuts. These two sets of 16 share 15 cases. Table 6 reports whole-building IoU of 0.7854 for GBA and 0.8564 for delivered USBF (+7.10 points). The isolated-cut control gives +7.11 points. Archived candidate links and radius measurements are fixed. Shared upstream sources may affect county comparisons.
+
+## Figures
+
+```sh
 python -m pip install -r revision/requirements-figures.txt
-python revision/run.py --asset usbf-revision-validation-inputs.zip \
-  --work-dir outputs/illustrated --workers 4 --figures
-~~~
+python revision/run.py --offline --work-dir outputs/illustrated --workers 4 --figures
+```
 
-[Download the versioned input archive](https://github.com/Feng96/USBF_src/releases/download/v0.2.0/usbf-revision-validation-inputs.zip) · [Data sources and reuse](DATA_LICENSES.md)
+This produces Figure S1 and Figures 3–6 in `results/figures/`. Figure 2 is a workflow diagram. To include Figure 1, obtain the seven monthly Planet mosaics and 2018 Census state boundaries separately. The downloader verifies each input. You may instead provide existing matching files in the same directory.
 
-## Sample and measurement
+```sh
+python revision/seven/tools/imagery.py fetch --directory imagery --include-boundaries
+python revision/seven/tools/imagery.py verify --directory imagery --include-boundaries
+python revision/run.py --offline --work-dir outputs/maps --workers 4 --imagery-dir imagery
+```
 
-| Study area | Label month | Fixed pairs | Edited |
-| --- | --- | ---: | ---: |
-| Contra Costa County, California | January 2020 | 908 | 42 |
-| San Marcos, California | January 2020 | 3,168 | 202 |
-| Benton County, Arkansas | January 2020 | 659 | 28 |
-| Clark County, Nevada | January 2020 | 6,376 | 214 |
-| Fulton County, Georgia | December 2019 | 5,327 | 53 |
-| All five scenes | | 16,438 | 539 |
+To draw the maps from an existing numerical run without scoring again, use `python revision/seven/tools/render_maps.py --points outputs/revised/results/seven_site_map_points.csv --out outputs/maps-only --imagery imagery`. Omit `--imagery` to draw S1 alone. Attribution and acquisition sources are in [DATA_LICENSES.md](DATA_LICENSES.md).
 
-The matching code reads the original monthly SpaceNet label file, its unusable-data mask, the scene footprint and the upstream GBA candidates. An owned, valid GBA building qualifies through mutual one-to-one positive-area overlap with a valid, strictly interior, unmasked reference. The code checks the reconstructed pairs and exclusion records against the archived IDs and polygons before it scores the USBF result. The asset preserves the geographic input polygons in WGS 84. Matching rules and scoring code are in [methods/USBF_SpaceNet7_validation](methods/USBF_SpaceNet7_validation).
+Figure 4 compares the delivered November outlines with **Salt Lake County Assessor** footprints outside the SpaceNet 7 study scene. The default check recomputes GBA and USBF areas and uses recorded intersection and county areas for the IoU arithmetic (0.888 → 0.654 and 0.852 → 0.760). To repeat the full spatial intersection, supply the two original county records with `--assessor-references /path/to/references.csv`. Columns must be `county_reference_id,reference_wkb_4326`. The original WKB fingerprints are required. The dates of the county geometries are unverified. Figure 5 uses SpaceNet 7. Figure 6 uses the two indicated comparison sources.
 
-Both comparisons use NAD83 / Conus Albers (EPSG:5070). The first scores the two products at their delivered coordinates. The second translates each product separately until its centroid coincides with the reference centroid. This removes centroid displacement for a diagnostic comparison of the outlines. Polygon IoU measures area overlap. Boundary F1 measures agreement at 1 m and 2 m on the same world-anchored 0.5 m grid. The study computes an equal-weighted mean over buildings in each subset. Gains and losses in the tables exceed one percentage point in either direction.
+## National inventory and repairs
 
-The operation labels come from the actual GBA and USBF geometry differences. Each addition-only or removal-only classification uses a strict 0.01 m² threshold; new interior openings take precedence. In the five scenes, 364 edits add area, 166 remove area, and nine do both. The same classification applies to all five sites, including Clark and Fulton.
+The [27 October archive](https://source.coop/opengeos/us-buildings/archived/2026-10-27) supplies 150,261,726 records. Table 1 counts the four stored edit labels (5,169,827 records). The denominator includes 31 coordinate-only and 145,091,868 null labels. Default verification uses the [per-tile evidence and documented optional replay](seven/metadata/archive/README.md). It checks the local repair summary for 233 self-intersections and the fixed matched-set fingerprint. Recomputing validity and the ID intersection from geometry requires the corresponding original shards. The results make no claim that an online archive has been replaced.
 
-## Results
-
-The command writes `results/` beneath the selected working directory. It recalculates the scores from the input polygons and compares 14 aggregate tables with the archived results. On the edited subset, mean IoU goes from 0.4893 for GBA to 0.5179 for USBF at delivered coordinates and from 0.6658 to 0.6734 after centroid alignment. At 2 m the centered boundary F1 goes from 0.7333 to 0.7281. Full denominators and paired changes are available for each frame and metric.
-
-| Output | Computation |
-| --- | --- |
-| `spacenet7/per_building_scores.csv` | Fixed building IDs, geometry-derived edit class and changed areas, IoUs, boundary F1 at 1 m and 2 m, and centroid distances. |
-| `spacenet7/tables/` | All matched and edited subsets by scene and pooled, scores by edit category and upstream source, and centroid distances. |
-| `spacenet7/matching_tables/` | Recovered candidate flow, scene counts and archive comparisons from the paired release evidence. The optional `extract_release_evidence.py` can reconstruct the evidence from the original October and November national release partitions. |
-| `spacenet7/diagnostics/` | Scene translations fitted on unchanged buildings and applied to edited buildings, leave-one-quadrant-out displacements, shape-area translation bounds and support for added/removed strips. |
-| `courtyard/` | Five-scene reference-ring inventory and the Los Angeles County analysis. From 31 tagged buildings, 18 pass the area and archived inscribed-radius criteria. Seventeen openings reach local IoU ≥ 0.50; separately, 17 material cases have an unambiguous whole-building match. The two subsets have different membership. The workflow recalculates per-case scores and tests overlap with the documented model-development windows. Historical Los Angeles County outlines also contributed to OSM; this county comparison cannot establish national courtyard accuracy. |
-| `segmentation/` | S3 height-condition IoUs recomputed from archived confusion counts; S4 external segmentation scores pooled from 47 windows and separately tabulated for B0 and B1; archived paired training-epoch scores supplied for context. Inputs here are per-window or per-condition counts. |
-| `figures/` | Optional render of Figures 3–6 using NAIP and the supplied outline coordinates. The source tables identify image tile, date and building ID. |
-
-For the five scenes, three SpaceNet reference buildings contain interior rings. GBA and USBF both preserve a ring in one and omit the ring in two. The separate Los Angeles County results describe agreement in a locally selected set. Each source retains its license and attribution. [Source and reuse details](DATA_LICENSES.md)
+See [data terms](DATA_LICENSES.md) before redistributing inputs. The [software release](https://github.com/Feng96/USBF_src/releases/tag/v0.2.0) retains the earlier evaluation alongside the revised kit. Record the attachment filename, its SHA-256 and the source commit when citing a run.

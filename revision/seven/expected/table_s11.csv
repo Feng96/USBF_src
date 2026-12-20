@@ -1,0 +1,5 @@
+figure,panels,operation,source,upstream_id,usbf_id,naip_item_id,naip_date,display_crs,area_crs,added_area_m2,removed_area_m2,gba_rings,usbf_rings,county_case_id,county_role
+3,a–c,addition,osm,1163725271,16b49e3eba1c3fba9ca695e03f76b6a10ae647a6de76c37ca4cb092a10ee2041,ar_m_3609439_sw_15_030_20230930_20240104,2023-09-30,EPSG:26915,EPSG:5070,47.361973926568716,3.872967381161016e-06,0,0,,outside_county_sample
+3,d–f,removal,osm,651779647,fb29922471a1bec403810c5369faa3c1512c413e97ce27a7ad68c2f5a9b2cd73,ca_m_3311755_se_11_060_20220425,2022-04-25,EPSG:26911,EPSG:5070,1.3006167097710808e-05,93.08632094196867,0,0,,outside_county_sample
+3,g–i,addition_and_removal,ms,UnitedStates_023010212_302114,3ab9814352829057b32954177de507771b9082067b30bc6187d082ec98349c31,ca_m_3712103_ne_10_060_20220518,2022-05-18,EPSG:26910,EPSG:5070,44.2119540777349,46.42089406922754,0,0,,outside_county_sample
+3,j–l,courtyard_opening,ms,UnitedStates_023013200_777119,496fdc03d5dd3526bfa8e1e6da2fe4378734968fe8d9ab920492ac9b6a63eae1,ca_m_3311808_se_11_060_20220512,2022-05-12,EPSG:26911,EPSG:5070,2.7268886396701885e-05,231.13355444300507,0,1,LA11,illustration_only_excluded

@@ -8,6 +8,7 @@ from pathlib import Path
 from string import ascii_lowercase
 
 import numpy as np
+from matplotlib import get_data_path
 import pyarrow.parquet as pq
 from PIL import Image, ImageDraw, ImageFont
 from pyproj import Transformer
@@ -30,10 +31,10 @@ def read_rows(path):
 @lru_cache(maxsize=None)
 def font(size, bold=False):
     size *= 2
-    # Pillow looks up named fonts on Linux, macOS and Windows.
+    # Prefer the same bundled font on Linux, macOS and Windows.
     preferred = 'DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf'
     alternatives = ['LiberationSans-Bold.ttf', 'arialbd.ttf'] if bold else ['LiberationSans-Regular.ttf', 'arial.ttf']
-    for name in [Path('/usr/share/fonts/dejavu') / preferred, preferred, *alternatives]:
+    for name in [Path(get_data_path()) / 'fonts' / 'ttf' / preferred, preferred, *alternatives]:
         try:
             return ImageFont.truetype(str(name), size)
         except OSError:

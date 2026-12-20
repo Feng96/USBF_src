@@ -1,18 +1,42 @@
-name: Recompute revised footprint validation
+name: Reproduce revised USBF validation
 on:
   workflow_dispatch:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+    paths:
+      - 'revision/**'
+      - '.github/workflows/revision-validation.yml'
+  pull_request:
+    paths:
+      - 'revision/**'
+      - '.github/workflows/revision-validation.yml'
 permissions:
   contents: read
 jobs:
   validation:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -r revision/requirements.txt
-      - run: python revision/run.py --work-dir outputs/revision --workers 4
+      - run: python -m pip install -r revision/requirements-figures.txt
+      - run: python revision/test_revision.py
+      - name: Fetch pinned data and verify the full input inventory
+        if: github.event_name != 'pull_request'
+        run: python revision/run.py --work-dir outputs/revision --verify-only
+      - name: Rebuild all tables and the bundled figures offline
+        if: github.event_name != 'pull_request'
+        run: python revision/run.py --work-dir outputs/revision --offline --workers 4 --figures
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: revised-validation-checks
+          path: |
+            outputs/revision/results/verification.json
+            outputs/revision/results/paper/checks.csv
+            outputs/revision/results/paper/index.csv
+          if-no-files-found: error
