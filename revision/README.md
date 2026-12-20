@@ -44,6 +44,8 @@ Polygon IoU and boundary F1 use EPSG:5070. F1 uses a world-anchored 0.5 m grid w
 
 The centroid comparison separately shifts each product to the reference centroid. For the distinct translation control, 18,293 retained GBA outlines supply site offsets. The 611 edited buildings have a mean IoU of 0.5380 for translated GBA and 0.5158 for unshifted USBF. A separate holdout check fits offsets outside each test quadrant. Intervals condition on those fits. Seven sites use 823,543 ordered resamples. Six use 46,656, of which the Lea-only draw contributes to all matches but has no edits. All 13 use 100,000 PCG64 multinomial draws with seed 20261213. The seven-site aligned interval spans −1.05 to +2.46 percentage points.
 
+At some sites with additions only, reprojection leaves residual removal areas below 0.01 m². For these rows the verifier checks that each fraction reproduces its numerator and compares the areas across platforms to within 0.000001 m². All other removal fractions retain the absolute tolerance of 0.00000001.
+
 For Los Angeles County, 31 candidate cuts include one in a model-selection window. LA11 is retained for the Figure 3 illustration and excluded from the 30 evaluated cases. Of 17 substantial cuts, 16 reach opening-level IoU ≥ 0.50. Of the 25 unique building matches, 16 have substantial cuts. These two sets of 16 share 15 cases. Table 6 reports whole-building IoU of 0.7854 for GBA and 0.8564 for delivered USBF (+7.10 points). The isolated-cut control gives +7.11 points. Archived candidate links and radius measurements are fixed. Shared upstream sources may affect county comparisons.
 
 ## Figures

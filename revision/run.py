@@ -124,6 +124,24 @@ def compare(results, county_geometry=False):
             old["county_check"] = "geometry"
         for col in old:
             a, b = old[col], new[col]
+            if path.name == "changed_area_support.csv" and col == "removed_outside_fraction":
+                # A few addition-only sites have residual slivers from reprojection.
+                # Validate the ratio against its own numerator, then compare those
+                # rows in square metres at the same tolerance as the area columns.
+                tiny = old["tiny_removal_total"]
+                for frame in (old, new):
+                    flag = (frame.removed_m2 > 0) & (frame.removed_m2 < 0.01)
+                    if not flag.equals(tiny):
+                        raise ValueError("Subthreshold removal sites changed")
+                    ratio = frame.loc[tiny, col]
+                    if not ratio.between(0, 1).all():
+                        raise ValueError("Invalid residual-area fraction")
+                    np.testing.assert_allclose(
+                        ratio * frame.loc[tiny, "removed_m2"],
+                        frame.loc[tiny, "removed_outside_reference_m2"], rtol=0, atol=1e-12)
+                np.testing.assert_allclose(a[tiny] * old.removed_m2[tiny],
+                                           b[tiny] * new.removed_m2[tiny], rtol=0, atol=1e-6)
+                a, b = a[~tiny], b[~tiny]
             if a.dtype.kind == "f":
                 atol = 1e-6 if col.endswith(("_m2", "_m")) else 1e-7 if col.endswith("_pp") else 1e-8
                 np.testing.assert_allclose(a, b, rtol=0, atol=atol, equal_nan=True,
@@ -185,11 +203,12 @@ def separate_history(out):
             if path.name in {"per_building_scores.csv", "translated_scores.csv", "seven_site_map_points.csv"}:
                 continue
             records = list(reader)
-        old = [r for r in records if r[0] in {"submitted5", "remaining8"}]
+        earlier = {"submitted5", "original5", "remaining8"}
+        old = [r for r in records if r[0] in earlier]
         if old:
             history.mkdir(exist_ok=True)
             for target, selected in [(history / path.name, old),
-                                     (path, [r for r in records if r[0] not in {"submitted5", "remaining8"}])]:
+                                     (path, [r for r in records if r[0] not in earlier])]:
                 with target.open("w", encoding="utf-8", newline="") as stream:
                     csv.writer(stream, lineterminator="\n").writerows([header, *selected])
 

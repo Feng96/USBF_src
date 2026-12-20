@@ -55,6 +55,33 @@ class RevisionTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             run.compare(self.results)
 
+    def test_reprojection_slivers_only_use_area_tolerance(self):
+        path = self.results / "changed_area_support.csv"
+        with path.open(encoding="utf8", newline="") as f:
+            rows = list(csv.DictReader(f))
+
+        def save():
+            with path.open("w", encoding="utf8", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+                writer.writeheader()
+                writer.writerows(rows)
+
+        row = next(r for r in rows if r["site_slug"] == "ada")
+        fraction = float(row["removed_outside_fraction"]) + 0.00005
+        row["removed_outside_fraction"] = str(fraction)
+        row["removed_outside_reference_m2"] = str(fraction * float(row["removed_m2"]))
+        save()
+        run.compare(self.results)
+        row["removed_outside_fraction"] = "0.1"
+        save()
+        with self.assertRaises(AssertionError):
+            run.compare(self.results)
+        row["removed_outside_fraction"] = str(fraction)
+        next(r for r in rows if r["site_slug"] == "seven")["removed_outside_fraction"] = "0.6888"
+        save()
+        with self.assertRaises(AssertionError):
+            run.compare(self.results)
+
     def test_wrong_archive_rejected(self):
         file = self.root / "wrong.zip"
         with ZipFile(file, "w") as z:
